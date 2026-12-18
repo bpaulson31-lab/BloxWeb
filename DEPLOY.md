@@ -24,27 +24,65 @@ Wasmer creates the Postgres database from `capabilities.database` and injects `D
 
 Signaling HTTPS checks public certificates. The database connection stays encrypted. Wasmer's database certificate is signed by a private CA, so Node is configured with `rejectUnauthorized: false` for that database socket only. Health reports `databaseTls` as `encrypted-private-ca` unless you set `DB_CA_CERT` or `DB_SSL_CA` to the CA file. Do not turn database TLS off.
 
-## Optional TURN relay
+## TURN relay configuration
 
-If doctor or the browser stays on `failed` ICE, rent or run a TURN server and set these Wasmer secrets:
+TURN is a separate relay service; Wasmer hosting does not provide TURN. The application already reads TURN settings from its runtime environment and passes the resulting ICE server configuration to the browser and paired Windows agent.
+
+If direct ICE connections fail, obtain a TURN service or operate your own TURN server. Prefer a provider that supports TURN over TLS on port 443 for networks that permit that traffic. Use the exact URL and credentials supplied by the provider. A typical TLS URL looks like:
 
 ```text
-TURN_URLS=turn:your-turn-host:3478
-TURN_USERNAME=your-user
-TURN_PASSWORD=your-password
+turns:turn.example.com:443?transport=tcp
 ```
 
-Put the same values in the Windows `%LOCALAPPDATA%\RobloxWindowStreamer\config.json` file:
+A regular UDP endpoint may also be configured when the provider supplies one:
+
+```text
+turn:turn.example.com:3478?transport=udp
+```
+
+### 1. Set private Wasmer secrets
+
+In the Wasmer dashboard's secret/environment-variable settings for this app, add:
+
+```text
+TURN_URLS=turns:turn.example.com:443?transport=tcp
+TURN_USERNAME=provider-generated-username
+TURN_PASSWORD=provider-generated-password
+```
+
+If the provider gives multiple compatible URLs that use the same credentials, put them in `TURN_URLS` separated by commas. Replace every example value with the real values from your TURN provider.
+
+**Do not commit TURN usernames or passwords to GitHub, put them in `app.yaml`, or place them in frontend JavaScript.** They must remain Wasmer runtime secrets. The `/healthz` response reports whether TURN is configured and whether credentials are present, but does not return the password.
+
+### 2. Configure the Windows streaming agent
+
+On the Windows PC, merge the matching settings into:
+
+```text
+%LOCALAPPDATA%\RobloxWindowStreamer\config.json
+```
+
+Use the same URL, username, and credential:
 
 ```json
-"turn": {
-  "urls": ["turn:your-turn-host:3478"],
-  "username": "your-user",
-  "credential": "your-password"
+{
+  "turn": {
+    "urls": ["turns:turn.example.com:443?transport=tcp"],
+    "username": "provider-generated-username",
+    "credential": "provider-generated-password"
+  }
 }
 ```
 
-The health check says whether TURN is configured. It does not print the password. Configuring TURN does not prove that a relay path works until a peer connection actually uses it.
+If the file already contains other settings, add or replace only the `turn` object; do not overwrite the rest of the configuration. Protect this file because it contains a TURN credential. Restart the Windows streaming agent after changing it.
+
+### 3. Verify the relay
+
+1. Open `/healthz`. Confirm `turnConfigured` is `true` and the ICE summary contains a TURN URL with `hasCredential: true`.
+2. Open `/diagnostics` and confirm the browser checks still pass.
+3. Start a real stream session. A successful relay path must produce an ICE candidate of type `relay` / a selected candidate pair using a relay candidate. The diagnostics page cannot prove that a relay path works just from the presence of credentials.
+
+A configured TURN service does not guarantee a working relay: the provider, TLS certificate, URL, credentials, firewall, and both client configurations must all be valid. If the browser is on a managed school network, follow that network's usage rules; port 443 support is not a guarantee that the network permits the connection.
 
 ## Check the deploy
 
