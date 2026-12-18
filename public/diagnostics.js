@@ -79,9 +79,9 @@ async function rejectedCode() {
   const response = await fetch("/api/session/create", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code: "ZZZZ-ZZZZ-ZZZZ" }),
+    body: JSON.stringify({ gate: "invalid-diagnostic-gate", passcode: "invalid-diagnostic-passcode" }),
   });
-  if (response.status === 401) return { state: "pass", detail: "An unknown pairing code was rejected." };
+  if (response.status === 401) return { state: "pass", detail: "Invalid session credentials were rejected as expected." };
   return { state: "fail", detail: `Expected HTTP 401, received ${response.status}.` };
 }
 
